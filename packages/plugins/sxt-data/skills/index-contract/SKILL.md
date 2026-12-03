@@ -1,6 +1,6 @@
 ---
 name: index-contract
-description: Register any EVM smart contract for Space and Time to index its events into queryable SXT chain tables under your namespace — via the CLI (`examples/scripts/index-contract.mjs`, submits `tables.createTableWithSciMetadata`) or the chain.spaceandtime.io Studio UI. **Status (Nov 2026):** SCI tables are provable. A live `/v1/zkquery` proof against a registered CryptoPunks table verified on 2026-06-30, and the prover plans SCI queries (including address-column filters) as of 2026-11-16. Indexing is live-only (no historical backfill), so for "ever in history" questions route to the `chain-data-query` skill against the pre-indexed `ETHEREUM.*` tables instead.
+description: Register any EVM smart contract for Space and Time to index its events into queryable SXT chain tables under your namespace — via the CLI (`examples/scripts/index-contract.mjs`, submits `tables.createTableWithSciMetadata`) or the chain.spaceandtime.io Studio UI. **Status (Nov 2026):** SCI tables are provable. A live `/v1/zkquery` proof against a registered CryptoPunks table verified on 2026-06-30, and the prover plans SCI queries (including address-column filters) as of 2026-11-16. Indexing is live-only (no historical backfill), so it cannot answer questions about events before registration.
 ---
 
 # Index Contract — Smart Contract Indexing (SCI)
@@ -13,7 +13,7 @@ description: Register any EVM smart contract for Space and Time to index its eve
 - ✅ 2026-11-16: the prover's planner (`POST /v1/zkquery/build-plan`, free) accepts SCI queries, including `WHERE TO_ADDRESS = 0x…` and `WHERE TO_ADDRESS = X'…'` on the BINARY address column.
 - ⚠ A filter on a BINARY address column has been planned but not yet run through a full proof. Prove one off-chain before spending 100 SXT on an on-chain `query()`.
 
-**The real limit is the indexing window, not provability.** SCI indexes from the registration block forward (see below). For "has this wallet ever interacted with contract X" questions, the pre-indexed `ETHEREUM.*` tables via `chain-data-query` still give the better answer.
+**The real limit is the indexing window, not provability.** SCI indexes from the registration block forward (see below). SXT is turning off its pre-indexed `ETHEREUM.*` tables, so there is no full-history path today.
 
 ✅ **CLI registration is implemented:** `examples/scripts/index-contract.mjs` submits the same `tables.createTableWithSciMetadata` extrinsic the Studio UI uses (verified by reading live `api.query.tables.tableMetadata` entries on SXT mainnet, June 2026).
 
@@ -49,7 +49,7 @@ So as of today (2026-06):
 |---|---|
 | "Real-time monitoring going forward" | ✅ Register → tail. SCI live mode is the right tool. |
 | "Has X done Y since [date after registration]?" | ✅ Register → wait for matching events → query. |
-| "Has X done Y in the contract's full history?" | ❌ Blocked today. Live-only doesn't answer this. Either wait for SXT's historical mode to ship, or use the chain-wide indexed tables (`ETHEREUM.TRANSACTIONS` filtered by `TO_ADDRESS = contract` + decoded calldata) via `chain-data-query` instead. |
+| "Has X done Y in the contract's full history?" | ❌ Blocked today. Live-only doesn't answer this. Wait for SXT's historical mode to ship, or publish the history yourself as a CSV with `dataset-publish`. |
 | "Total counts / sums over full history" | ❌ Same — blocked until historical mode ships. |
 
 ### Empirical check before committing to a use case
@@ -63,7 +63,7 @@ After registering and funding a table:
 
 - The user wants a smart contract's events indexed into SXT chain tables going forward — any EVM event: NFT trades, DEX swaps, lending protocol borrows, governance votes, ENS registrations, anything indexable.
 - The user wants Proof-of-SQL over a specific contract's events from now on. Register, fund, wait for rows, then prove with `run-proven-query`.
-- The user needs proofs over the contract's full history → route to `chain-data-query` instead (SCI is live-only).
+- The user needs proofs over the contract's full history → SCI cannot answer this (live-only). If the user has the history as a CSV, route to `dataset-publish`.
 
 ## CLI usage
 
@@ -112,7 +112,7 @@ The UI flow at https://chain.spaceandtime.io → **Index a Contract** does the s
 7. The indexer creates the schema and tails new blocks live (turnaround typically minutes to hours depending on contract volume; not yet documented by SXT — verify empirically for your case)
 8. Note the resulting namespace + table references — paste them into the rest of the pipeline
 
-Once the tables have a few rows, point `chain-data-query` at them by adding the table refs to `ZK_COMMITTED_TABLES` in `generate-chain-plan.mjs` (or wait for the next CLI release where this happens automatically via the handoff).
+Once the tables have a few rows, generate a parameterized plan against them with `sxt chain-plan --table <NS>.<EVENT_TABLE>`; it reads the columns live from the catalog.
 
 ## Worked example — any verified ERC-721
 
@@ -127,8 +127,6 @@ User goal: "verify wallet has held a token from collection `<contract>`."
 - Rendered verifier: `NftOwnershipVerifier.sol` via `render-onchain-query.mjs --params`
 - Onchain call: `verifyOwnership(wallet)` → emits a `QueryFulfilled` event on Base with cryptographic proof of the wallet's history with that collection
 
-For the collection's full history, use the pre-indexed `ETHEREUM.ERC721_TRANSFERS` table via the `chain-data-query` skill instead, which takes any ERC-721 contract address as a query parameter with no registration step. See the Pudgy Penguins worked example there.
-
 ## Constraints
 
 - **Live-only indexing** — see the indexing window section above. This is the main limit on what SCI can prove.
@@ -140,7 +138,6 @@ For the collection's full history, use the pre-indexed `ETHEREUM.ERC721_TRANSFER
 
 ## Pairs with
 
-- `chain-data-query` — the full-history path. Query `ETHEREUM.ERC721_TRANSFERS` / `ERC20_TRANSFERS` / `ERC1155_TRANSFERS` against any contract address parameter — covers most "prove wallet activity with contract X" use cases without needing per-contract SCI registration.
 - `run-proven-query` — off-chain proof against the registered tables
 - `pre-deploy-audit` + `deploy-contract` — same downstream pipeline as any other proof source
 - `dataset-publish` — alternative path for off-chain reference data

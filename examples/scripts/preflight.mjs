@@ -6,7 +6,7 @@
  * the surfaces that bootstrap.mjs doesn't:
  *
  *   - Plugin marketplace structure (marketplace.json + 3 plugin.json files)
- *   - SKILL.md frontmatter parses for all 7 skills
+ *   - SKILL.md frontmatter parses for all 6 skills
  *   - MCP server compiles + boots + lists 8 tools + 1 resource
  *   - Docs site reachable at localhost:3000 (if dev server running)
  *   - npm pack --dry-run produces a publishable tarball for sxt-mcp
@@ -144,7 +144,7 @@ for (const plugin of PLUGIN_NAMES) {
 
 // ─── SKILL.md frontmatter ────────────────────────────────────────────────
 
-const EXPECTED_SKILL_COUNT = 7;
+const EXPECTED_SKILL_COUNT = 6;
 section(`SKILL.md frontmatter (${EXPECTED_SKILL_COUNT} skills)`);
 
 const SKILL_PATHS = [];

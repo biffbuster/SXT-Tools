@@ -123,8 +123,8 @@ export default function McpPage() {
           <tr>
             <td><code>sxt.list_tables</code></td>
             <td>
-              Every public table on SXT mainnet: Ethereum blocks plus the tables other users have
-              published, with size and date. Search, filter by namespace, page through.
+              Every public table on SXT mainnet: yours and the tables other users have published,
+              with size and date. Search, filter by namespace, page through.
             </td>
             <td>Free</td>
             <td>Hosted, local</td>

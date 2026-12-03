@@ -125,26 +125,26 @@ Reading the result: open the callback tx on BaseScan. The `QueryRow` event argum
 
 ---
 
-## Guide 2: prove facts from public tables (no publishing required)
+## Guide 2: one contract, any lookup value (parameterized plans)
 
-Any provable table on SXT mainnet works: `ETHEREUM.BLOCKS` (pre-indexed by SXT) or the tables other users have published. Find them with `sxt tables` and check one with `sxt tables --describe PREFIX.TABLE`.
+Any provable table on SXT mainnet works: yours or one another user published. Find them with `sxt tables` and check one with `sxt tables --describe PREFIX.TABLE`.
 
-The key feature is parameterization: `$1` and `$2` are bound at `query()` call time, so one deployed contract answers the question for any inputs. Example: "is block N final, and how many transactions did it hold?"
+The key feature is parameterization: `$1` and `$2` are bound at `query()` call time, so one deployed contract answers the question for any inputs. Example: "is wallet X in the stakers table?"
 
 ```bash
 sxt chain-plan \
-  --table ETHEREUM.BLOCKS \
-  --predicate "BLOCK_NUMBER = \$1" \
-  --param-types BIGINT \
-  --projection "BLOCK_NUMBER, TRANSACTION_COUNT" \
-  --name block-finality
+  --table MY_AUDIT_V2_5731EC0BBEB5F7BCAA2E4BAF3179A7A4C59C2552.STAKERS \
+  --predicate "STAKER = \$1" \
+  --param-types VARCHAR \
+  --projection "STAKER" \
+  --name membership
 
-sxt verify --sql "SELECT BLOCK_NUMBER, TRANSACTION_COUNT FROM ETHEREUM.BLOCKS WHERE BLOCK_NUMBER = 22432845"
-sxt render --plan ../data/proof-plans/block-finality.json --name BlockFinality --params
-# contract with query(int64 block_number); forge build, sxt deploy, then call it
+sxt verify --sql "SELECT STAKER FROM MY_AUDIT_V2_5731EC0BBEB5F7BCAA2E4BAF3179A7A4C59C2552.STAKERS WHERE STAKER = '0x6de6e901bbefd26a9888798a25e4a49309d04ca9'"
+sxt render --plan ../data/proof-plans/membership.json --name Membership --params
+# contract with query(string staker); forge build, sxt deploy, then call it
 ```
 
-Of SXT's 22 `ETHEREUM.*` tables, three prove today: `BLOCKS`, `NATIVE_WALLETS` and `ERC173_OWNERSHIP_TRANSFERRED`. Their indexed rows start near block 22,432,845 (May 2025); earlier blocks verify but return no rows. Eleven others plan but fail at the prover, including `TRANSACTIONS`, which has also stalled the prover for every user (2026-11-10, 2026-11-16). `chain-plan` refuses those unless `--force` is passed. On the live catalog, hashes and addresses are VARBINARY (literal `X'…'` or bare `0x…`, param type `VARBINARY`), and DECIMAL or TIMESTAMP columns cannot be compared in WHERE.
+SXT is turning off its pre-indexed `ETHEREUM.*` tables, so this repo no longer queries chain data. DECIMAL and TIMESTAMP columns cannot be compared in WHERE; filter on a BIGINT, INT, VARCHAR or BINARY column.
 
 ---
 
@@ -164,7 +164,7 @@ sxt index --address 0x… --chain ethereum --events Transfer,Approval
 
 Supported chains are the SXT `Source` enum: `ethereum`, `sepolia`, `polygon`, `zksync` (not Base yet). Indexing is live-only (from the registration block forward, no historical backfill), and starting the indexer requires funding each table with at least 100 SXT via the per-table address shown at chain.spaceandtime.io.
 
-Status (Nov 2026): SCI tables are provable. A live off-chain proof against a registered CryptoPunks table verified on 2026-06-30, even though SXT's docs still say "coming soon". Indexing is live-only, so for proofs over a contract's full history, use Guide 2.
+Status (Nov 2026): SCI tables are provable. A live off-chain proof against a registered CryptoPunks table verified on 2026-06-30, even though SXT's docs still say "coming soon". Indexing is live-only, so it cannot prove events from before registration.
 
 ---
 
@@ -186,7 +186,7 @@ Status (Nov 2026): SCI tables are provable. A live off-chain proof against a reg
 ## Known limitations (verified 2026-11-19)
 
 - Aggregates prove only with `GROUP BY` on one non-VARCHAR column (BIGINT and DECIMAL verified). A whole-table `COUNT(*)` plans but fails at the prover, and `GROUP BY` on a VARCHAR column does not compile. Point lookups, filtered scans and `LIMIT` samples prove reliably.
-- SXT's own chain-data surface is narrow. SXT's docs list 22 `ETHEREUM.*` tables as ZK-proven and the planner accepts all 22, but a live proof per table found three that execute: `BLOCKS`, `NATIVE_WALLETS` and `ERC173_OWNERSHIP_TRANSFERRED`. Eleven fail at execution even with a narrow `WHERE` (`TRANSACTIONS`, `CONTRACTS` and the token and NFT contract, approval, owner and transfer tables); the CLI and MCP refuse them. Five large tables are unverified and three `PROXY_*` tables are empty. Community tables published by other users prove (a cross-owner proof verified on 2026-11-17).
+- SXT is turning off its pre-indexed `ETHEREUM.*` chain-data tables, so the repo proves user-published tables only. Community tables published by other users prove (a cross-owner proof verified on 2026-11-17).
 - SCI tables index live only (no historical backfill). Filters on their BINARY address columns are planned by the prover but not yet proven end to end.
 - `sxt-proof-of-sql-sdk` is pinned at 0.54.0: 0.56.1/0.57.1 ship a broken wasm bundle.
 
@@ -194,12 +194,12 @@ Status (Nov 2026): SCI tables are provable. A live off-chain proof against a reg
 
 ## AI-native interfaces
 
-The same pipeline is exposed as Claude Code skills (7 skills, 3 plugins) and a typed MCP server:
+The same pipeline is exposed as Claude Code skills (6 skills, 3 plugins) and a typed MCP server:
 
 ```
 /plugin marketplace add biffbuster/sxt-tools
 /plugin install sxt-data@sxt-tools      # dataset-publish, index-contract
-/plugin install sxt-query@sxt-tools     # proof-of-sql-foundations, run-proven-query, chain-data-query
+/plugin install sxt-query@sxt-tools     # proof-of-sql-foundations, run-proven-query
 /plugin install sxt-contracts@sxt-tools # pre-deploy-audit, deploy-contract
 ```
 

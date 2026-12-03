@@ -85,9 +85,9 @@ api.tx.indexing.submitData(
         Two paths, depending on who consumes the result.
       </p>
 
-      <h3 id="off-chain">Off-chain: REST API (for SXT-managed tables)</h3>
+      <h3 id="off-chain">Off-chain: REST API</h3>
       <p>
-        For SXT-managed core tables (<code>ETHEREUM.BLOCKS</code> etc.), POST SQL to the prover at <code>https://api.makeinfinite.dev/v1/zkquery</code>. Auth is a JWT obtained by exchanging a Studio API key at <code>https://proxy.api.makeinfinite.dev/auth/apikey</code>. The <code>sxt-proof-of-sql-sdk</code> npm package wraps both calls.
+        For any provable table, yours or one another user published, POST SQL to the prover at <code>https://api.makeinfinite.dev/v1/zkquery</code>. Auth is a JWT obtained by exchanging a Studio API key at <code>https://proxy.api.makeinfinite.dev/auth/apikey</code>. The <code>sxt-proof-of-sql-sdk</code> npm package wraps both calls.
       </p>
       <p>
         Studio API keys come from <code>app.spaceandtime.ai</code> → My Account → API Authentication. They are different from <code>chain.spaceandtime.io</code> credentials; the two account systems are unrelated.

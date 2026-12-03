@@ -28,7 +28,7 @@ const COMMANDS = {
   tables: ['tables.mjs', [], 'List public tables, yours and other users:  sxt tables [search] [--schema S] [--describe PREFIX.TABLE]', 'free'],
   verify: ['verify-table.mjs', [], 'Off-chain Proof of SQL (zero-cost gate before on-chain spend). Active table, or any:  sxt verify --table PREFIX.TABLE | --sql "SELECT ..."', 'free (API quota)'],
   plan: ['save-proof-plans.mjs', [], 'Generate EVM proof plans for the active table', 'free'],
-  'chain-plan': ['generate-chain-plan.mjs', [], 'Parameterized proof plan against any provable table:  sxt chain-plan --table ETHEREUM.BLOCKS --predicate "BLOCK_NUMBER = $1" --param-types BIGINT --projection "BLOCK_NUMBER, TRANSACTION_COUNT"', 'free'],
+  'chain-plan': ['generate-chain-plan.mjs', [], 'Parameterized proof plan against any provable table:  sxt chain-plan --table PREFIX.TABLE --predicate "STAKER = $1" --param-types VARCHAR --projection "STAKER"', 'free'],
   render: ['render-onchain-query.mjs', [], 'Render the typed Solidity consumer from the proof plan', 'free'],
   deploy: ['deploy-onchain-query.mjs', [], 'Deploy the rendered contract (idempotent via .deploy-state.json)', '~0.001 ETH gas'],
   query: ['query-onchain.mjs', [], 'On-chain query() with proof callback on Base', '100 SXT + gas'],

@@ -83,21 +83,6 @@ const SKILL_SPECS: SkillSpec[] = [
     ],
   },
   {
-    plugin: "sxt-query",
-    skill: "chain-data-query",
-    lifecycle: "Query",
-    stage: 2,
-    command: "sxt chain-plan --table … --predicate \"…\"",
-    languages: ["TypeScript", "Solidity", "SQL"],
-    cardDescription:
-      "Generate a HyperKZG-provable parameterized SQL query against SXT's zk-committed Ethereum index, consumable by a Solidity contract on Base via IQueryRouter.requestQuery.",
-    highlights: [
-      "Restricted to the empirically zk-committed surface (ETHEREUM.BLOCKS, ETHEREUM.TRANSACTIONS)",
-      "Parameterized plans — one deployed contract serves any wallet / block / tx hash at call time",
-      "Trust-minimized L1 → L2: prove Ethereum activity in a Base callback in ~150K gas",
-    ],
-  },
-  {
     plugin: "sxt-contracts",
     skill: "pre-deploy-audit",
     lifecycle: "Audit",
@@ -354,7 +339,7 @@ export default function DocsPage() {
       <section className="skills-plugins-section" id="plugins">
         <h2 className="skills-section-title">Plugins</h2>
         <p className="skills-section-lede">
-          Three plugins bundle the seven skills by lifecycle stage. Install one or all.
+          Three plugins bundle the six skills by lifecycle stage. Install one or all.
         </p>
         <div className="skills-plugin-grid">
           <div className="skills-plugin-card">
@@ -370,11 +355,11 @@ export default function DocsPage() {
           <div className="skills-plugin-card">
             <div className="skills-plugin-card-name">sxt-query</div>
             <div className="skills-plugin-card-desc">
-              Verifiable SQL against published tables and SXT&apos;s pre-indexed Ethereum core.
+              Verifiable SQL against published tables.
               Foundations + REST execution with proof receipts.
             </div>
             <div className="skills-plugin-card-skills">
-              3 skills · proof-of-sql-foundations, run-proven-query, chain-data-query
+              2 skills · proof-of-sql-foundations, run-proven-query
             </div>
           </div>
           <div className="skills-plugin-card">

@@ -15,6 +15,7 @@ const BIGINT = u32(5);
 const VARCHAR = u32(7);
 const TIMESTAMP = u32(9) + u32(1) + u32(0);
 const DECIMAL_10_NEG2 = u32(8) + "0a" + "fe";
+const STAKERS = "MY_AUDIT_V2_5731EC0BBEB5F7BCAA2E4BAF3179A7A4C59C2552.STAKERS";
 
 function stubRpc(byTable: Record<string, unknown>) {
   const calls: string[] = [];
@@ -35,17 +36,17 @@ afterEach(() => vi.unstubAllGlobals());
 
 describe("decodePlanColumns", () => {
   it("reads names and types, skipping timestamp and decimal extras", () => {
-    const hex = plan("ETHEREUM.BLOCKS", [
-      ["TIME_STAMP", TIMESTAMP],
-      ["BLOCK_NUMBER", BIGINT],
+    const hex = plan("DEMO_ABC.PAYMENTS", [
+      ["PAID_AT", TIMESTAMP],
+      ["PERIOD", BIGINT],
       ["AMOUNT", DECIMAL_10_NEG2],
-      ["MINER", VARCHAR],
+      ["PARTNER", VARCHAR],
     ]);
     expect(decodePlanColumns(hex)).toEqual([
-      { name: "TIME_STAMP", type: "TIMESTAMP" },
-      { name: "BLOCK_NUMBER", type: "BIGINT" },
+      { name: "PAID_AT", type: "TIMESTAMP" },
+      { name: "PERIOD", type: "BIGINT" },
       { name: "AMOUNT", type: "DECIMAL(10,-2)" },
-      { name: "MINER", type: "VARCHAR" },
+      { name: "PARTNER", type: "VARCHAR" },
     ]);
   });
 
@@ -103,7 +104,7 @@ describe("sxt.describe_table", () => {
 
   it("maps a table without commitments to TABLE_NOT_PROVABLE with an agent-readable message", async () => {
     stubRpc({});
-    const err = await describeTableHandler({ table: "ETHEREUM.LOGS_UNCOMMITTED" }).catch((e) => e);
+    const err = await describeTableHandler({ table: "DEMO_ABC.UNCOMMITTED" }).catch((e) => e);
     const s = sanitizeError(err);
     expect(s.code).toBe("TABLE_NOT_PROVABLE");
     expect(s.message).toContain("sxt.list_tables");
@@ -115,31 +116,17 @@ describe("sxt.list_tables without a key", () => {
   const keyless = { credentialSource: "request" as const };
 
   it("falls back to the curated list, filtered and checked live", async () => {
-    stubRpc({
-      "ETHEREUM.BLOCKS": {
-        result: { proofPlan: plan("ETHEREUM.BLOCKS", [["BLOCK_NUMBER", BIGINT]]) },
-      },
-    });
-    const r = await listTablesHandler({ search: "blocks", limit: 50 }, keyless);
+    stubRpc({ [STAKERS]: { result: { proofPlan: plan(STAKERS, [["STAKER", VARCHAR]]) } } });
+    const r = await listTablesHandler({ search: "stakers", limit: 50 }, keyless);
     expect(r.source).toBe("curated");
-    expect(r.tables.map((t) => t.table)).toEqual(["ETHEREUM.BLOCKS"]);
+    expect(r.tables.map((t) => t.table)).toEqual([STAKERS]);
     expect(r.tables[0]!.provable).toBe(true);
     expect(r.notes.join(" ")).toContain("SXT_API_KEY");
   });
 
-  it("never lists ETHEREUM.TRANSACTIONS while proofs against it fail", async () => {
-    stubRpc({});
-    const r = await listTablesHandler({ search: "transactions", limit: 50 }, keyless);
-    expect(r.tables).toEqual([]);
-  });
-
-  it("lists exactly the SXT tables verified end to end", async () => {
+  it("lists no ETHEREUM.* tables now that SXT is turning them off", async () => {
     stubRpc({});
     const r = await listTablesHandler({ search: "ethereum", limit: 50 }, keyless);
-    expect(r.tables.map((t) => t.table)).toEqual([
-      "ETHEREUM.BLOCKS",
-      "ETHEREUM.NATIVE_WALLETS",
-      "ETHEREUM.ERC173_OWNERSHIP_TRANSFERRED",
-    ]);
+    expect(r.tables).toEqual([]);
   });
 });

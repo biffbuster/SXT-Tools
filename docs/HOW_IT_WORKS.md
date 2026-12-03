@@ -59,7 +59,7 @@ That separation is what makes the toolkit portable: the skills work in any agent
 
 ---
 
-## The seven skills, and what each one knows how to do
+## The six skills, and what each one knows how to do
 
 ```
 packages/plugins/
@@ -70,8 +70,7 @@ packages/plugins/
 ├── sxt-query/
 │   └── skills/
 │       ├── proof-of-sql-foundations/SKILL.md
-│       ├── run-proven-query/SKILL.md
-│       └── chain-data-query/SKILL.md       generates parameterized plans
+│       └── run-proven-query/SKILL.md
 └── sxt-contracts/
     └── skills/
         ├── deploy-contract/SKILL.md
@@ -105,9 +104,9 @@ Each `SKILL.md` is loaded by the agent when its trigger phrases match the user's
 
 1. Asks for the contract address + chain + which events to index (or infers from your prompt — e.g. "CryptoPunks ownership" → `PunkBought`).
 2. Runs `examples/scripts/index-contract.mjs` — it submits the same `tables.createTableWithSciMetadata` extrinsic the Studio UI uses. Supply the event declaration directly (`--event-signature`, no API key) or let it fetch the verified ABI via Etherscan v2 (`--events` + `ETHERSCAN_API_KEY`). The chain.spaceandtime.io Studio UI remains an alternative (and is still needed to look up each table's funding address).
-3. Explains the indexing window honestly: SCI is **live-only today** — tables index from the current block forward, never from the contract's deployment block (historical mode is "coming soon" per the Studio UI). For "has wallet X ever done Y" questions it routes to `chain-data-query` against the pre-indexed `ETHEREUM.*` tables instead.
+3. Explains the indexing window honestly: SCI is **live-only today** — tables index from the current block forward, never from the contract's deployment block (historical mode is "coming soon" per the Studio UI). It cannot answer "has wallet X ever done Y" questions about events before registration.
 4. Once the table has rows, runs the off-chain `/v1/zkquery` pre-flight — and sets expectations: SCI tables are not on the zk-proven surface yet, so today the pre-flight 422s. This is the gate that prevents wasting 100 SXT on an on-chain `query()`.
-5. Writes the resulting table ref into `.last-publish.json` with `kind: "indexed-sci"` so downstream skills (`chain-data-query`, `render-onchain-query`, the deploy/query pipeline) auto-pick it up when SCI joins the proven surface.
+5. Writes the resulting table ref into `.last-publish.json` with `kind: "indexed-sci"` so downstream steps (`sxt chain-plan`, `render-onchain-query`, the deploy/query pipeline) auto-pick it up when SCI joins the proven surface.
 
 **Canonical example:** any verified ERC-721 — e.g. Pudgy Penguins (`0xBd3531dA5CF5857e7CfAA92426877b022e612cf8`) with `--event-signature "event Transfer(address indexed from, address indexed to, uint256 indexed tokenId)"`. Swap in any EVM contract by re-running with a different `--address` + event.
 
@@ -131,23 +130,10 @@ Each `SKILL.md` is loaded by the agent when its trigger phrases match the user's
 2. Translates your goal into a single SQL string using the proven surface (cross-checked against `proof-of-sql-foundations` above).
 3. Either runs the off-chain prover via REST (`/v1/zkquery`, ~1 second, no SXT cost) **or** prepares the on-chain path — your choice. The skill explains both:
    - **REST:** API-key→JWT exchange, submit, poll status, fetch result + HyperKZG proof. JSON receipt.
-   - **On-chain:** generate hex proof plan, render Solidity contract, deploy, call `query()` with 100 SXT, watch for the `QueryFulfilled` callback. Trustless event on Base.
+   - **On-chain:** generate hex proof plan (parameterized with `sxt chain-plan` when one contract should serve any input), render Solidity contract, deploy, call `query()` with 100 SXT, watch for the `QueryFulfilled` callback. Trustless event on Base.
 4. Surfaces both the result and the proof bytes (or the on-chain transaction hashes) in a structured block.
 
 **What you see in the conversation:** the proven row, the proof's chain-state binding, and either an API receipt or four BaseScan-linkable tx hashes — depending on which path you chose.
-
-### `sxt-query:chain-data-query` — "query SXT-indexed chain data with a proof plan"
-
-**Triggers on:** "prove this happened on Ethereum", "verify this transaction in a Solidity contract", "I want a Base contract that consumes Ethereum chain history", "generate a parameterized proof plan."
-
-**What Claude does:**
-
-1. Identifies which zk-committed surface fits the goal: SXT's chain-wide indexed tables that prove today (`ETHEREUM.BLOCKS`, `ETHEREUM.NATIVE_WALLETS`, `ETHEREUM.ERC173_OWNERSHIP_TRANSFERRED`), OR your `index-contract`-populated per-event tables for typed event queries.
-2. Generates a **parameterized** SQL → proof plan via `commitments_v1_evmProofPlan` so one deployed contract serves any input. The plan is just hex bytes baked into the contract; runtime args flow through `requestQuery`.
-3. Renders the matching `OnchainQuery.sol` from the parameterized template via `render-onchain-query.mjs --params`.
-4. Hands off to `deploy-contract` + `pre-deploy-audit` for the on-chain consumer side.
-
-**Why this skill exists separately from `run-proven-query`:** parameterized chain-data plans require a different template + a different proof-plan generation flow (chain-state binding, not table-commitment binding). The skill is the dedicated entrypoint for the L1 → L2 trust-minimization use case.
 
 ### `sxt-contracts:deploy-contract` — "deploy this contract"
 
@@ -312,7 +298,7 @@ When Claude follows a skill's instructions, it runs these scripts as subprocesse
 
 ### 3. Skills compose freely across plugins
 
-The seven skills are split across three plugin packages so you can install only what you need:
+The six skills are split across three plugin packages so you can install only what you need:
 
 | Plugin | When to install |
 |---|---|
