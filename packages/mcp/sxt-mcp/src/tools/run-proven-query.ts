@@ -34,15 +34,15 @@ import { findTable } from "../lib/discovery.js";
 import { logger } from "../lib/logger.js";
 import { toRows } from "../lib/results.js";
 import { AUTH_URL, PROVER_URL, RPC_HTTP, proverClient, requireApiKey } from "../lib/prover-session.js";
-import { AGGREGATE_NOTE, NOT_COMMITTED, UNSTABLE_TABLES } from "./catalog.js";
+import { AGGREGATE_NOTE, NOT_COMMITTED } from "./catalog.js";
 
 export { setProverDepsForTest } from "../lib/prover-session.js";
 
 /**
  * Tables at or above this size refuse SQL with neither WHERE nor LIMIT: the
  * result would be the whole table, which the prover must ship and this server
- * must verify and return. The 2026-11-16 ETHEREUM.TRANSACTIONS failure showed
- * one heavy proof can stall the shared prover for everyone.
+ * must verify and return. A prover outage on 2026-11-16 showed one heavy
+ * proof can stall the shared prover for everyone.
  */
 const LARGE_TABLE_BYTES = Number(process.env.SXT_MCP_LARGE_TABLE_BYTES ?? 50 * 1024 * 1024);
 
@@ -152,13 +152,6 @@ function validateProvenSurface(sql: string): void {
         // here: a hosted user cannot set it, so the message offers a rewrite instead.
         " Rewrite it with GROUP BY on a non-VARCHAR column, or select the rows with a WHERE filter or LIMIT.",
     );
-  }
-}
-
-function validateStableTable(tableRef: string): void {
-  const warning = UNSTABLE_TABLES[tableRef];
-  if (warning && process.env.SXT_MCP_ALLOW_UNSTABLE_TABLES !== "1") {
-    throw new ToolError("SQL_REJECTED", `SQL rejected before submission: ${warning}`);
   }
 }
 
@@ -286,7 +279,6 @@ export async function runProvenQueryHandler(args: RunProvenQueryArgs, ctx: ToolC
   const apiKey = requireApiKey(ctx);
   validateProvenSurface(args.sql);
   validateTableReferenced(args.sql, args.tableRef);
-  validateStableTable(args.tableRef);
   await preflightPlan(args.sql);
   await validateBounded(args.sql, args.tableRef, apiKey, ctx.signal);
 

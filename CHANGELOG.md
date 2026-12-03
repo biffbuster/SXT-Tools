@@ -1,6 +1,19 @@
 # Changelog
 
-## Unreleased (2026-11-24)
+## Unreleased (2026-12-03)
+
+### Removed
+- SXT is turning off its `ETHEREUM.*` chain-data tables, including
+  `BLOCKS`, `NATIVE_WALLETS` and `ERC173_OWNERSHIP_TRANSFERRED`. The repo now
+  proves user-published tables only.
+  - The `chain-data-query` skill is gone, leaving six skills. Its
+    parameterized-plan flow (`sxt chain-plan` then `render-onchain-query.mjs
+    --params`) is now Step 5 of `run-proven-query`.
+  - MCP: `KNOWN_TABLES` holds only the STAKERS demo table, which is no longer
+    listed twice when discovery is up. `UNSTABLE_TABLES`,
+    `UNVERIFIED_TABLES` and `SXT_MCP_ALLOW_UNSTABLE_TABLES` are removed.
+  - CLI: `sxt tables` drops its curated SXT list; `sxt chain-plan` drops its
+    Ethereum examples and the `--force` flag that overrode the unstable list.
 
 ### Verified
 - Hosted MCP clients against the staging Worker, each with OAuth sign-in on

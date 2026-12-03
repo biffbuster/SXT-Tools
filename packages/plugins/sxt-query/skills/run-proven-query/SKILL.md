@@ -241,6 +241,20 @@ Verifiable: locally in ~7ms via the SxT SDK,
 
 Always print the proof bytes (or a clear "no proof returned" warning with the response keys). The proof is the *whole point* of the `/v1/zkquery` flow — without it the query is no different from any unverified analytics call.
 
+### Step 5 (optional) — Prove it on-chain with a parameterized plan
+
+When a Base contract should run the same lookup for any input, generate a parameterized plan and render a contract that takes the value at call time. Pre-flight the SQL with a concrete value first (Step 3); a successful off-chain proof means the on-chain `query()` will fulfill.
+
+```bash
+cd examples/scripts
+sxt chain-plan --table <PREFIX>.<TABLE> --predicate "STAKER = \$1" --param-types VARCHAR --projection "STAKER" --name membership
+node render-onchain-query.mjs --plan ../data/proof-plans/membership.json --name Membership --params
+node deploy-onchain-query.mjs          # ~$0.50 ETH, needs confirmation
+node query-onchain.mjs --args "0x6de6…"  # 100 SXT + gas, needs confirmation
+```
+
+`chain-plan` reads the table's columns live and refuses a table with no commitments. Run `pre-deploy-audit` on the rendered contract before deploying.
+
 ## When to refuse
 
 - **No `SXT_API_KEY` in env**: don't accept a key in chat. Ask the user to add it to their `.env` file.

@@ -126,8 +126,6 @@ function printUsage() {
   console.error('Required: PRIVATE_KEY env var (0x-prefixed, funded with SXT chain credits).');
   console.error('');
   console.error('Note: SCI indexing is live-only (from the registration block forward).');
-  console.error('For proofs over the full history of a contract use the chain-data-query skill');
-  console.error('(pre-indexed ETHEREUM.* tables).');
 }
 
 // ───────────────────────────────────────────────────────────────────────────
@@ -202,9 +200,8 @@ function resolveEventFragments({ abi, eventNames, signatures }) {
 // Event params → SXT columns
 
 // SQL reserved words that would corrupt the generated DDL as bare column
-// names. FROM/TO get SXT's own pre-indexed naming convention (the
-// ETHEREUM.ERC*_TRANSFERS tables use FROM_ADDRESS / TO_ADDRESS); the rest are
-// suffixed _COL. The SCI metadata's columns array carries these final names,
+// names. FROM/TO become FROM_ADDRESS / TO_ADDRESS, SXT's naming for transfer
+// events; the rest are suffixed _COL. The SCI metadata's columns array carries these final names,
 // so renaming here is the CLI equivalent of the Studio UI's column-rename step.
 const RESERVED_RENAMES = { FROM: 'FROM_ADDRESS', TO: 'TO_ADDRESS' };
 const RESERVED_WORDS = new Set([

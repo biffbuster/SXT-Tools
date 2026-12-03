@@ -40,7 +40,7 @@ const LEGACY_SCHEMA  = resolvePath(HERE, '..', 'data', 'sxt_stakers.schema.json'
 
 // SQL → ParamsBuilder mapping. Matches the canonical SXT ParamsBuilder
 // API at sxt-proof-of-sql-0.123.10/src/client/ParamsBuilder.post.sol —
-// see SDK reference cited in the chain-data-query SKILL.md.
+// see the onchain query tutorial in spaceandtimefdn/sxt-chain-examples.
 //   solType    = the user-facing function-arg type (use as `<solType> arg`)
 //   structType = the same type but for struct fields (no `memory` keyword)
 //   builder    = the ParamsBuilder method name to encode the value

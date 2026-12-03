@@ -28,11 +28,6 @@ const BASE = 'scope=PUBLIC&sourceNetwork=MAINNET';
 const IDENT = /^[A-Z][A-Z0-9_]{0,127}$/;
 const CONCURRENCY = 4;
 
-// SXT-owned tables verified end to end (2026-11-19). The other ETHEREUM.*
-// tables plan but fail at the prover or are unverified (see the MCP's
-// UNSTABLE_TABLES and UNVERIFIED_TABLES).
-const CURATED = ['ETHEREUM.BLOCKS', 'ETHEREUM.NATIVE_WALLETS', 'ETHEREUM.ERC173_OWNERSHIP_TRANSFERRED'];
-
 function parseArgs(argv) {
   const args = { search: null, schema: null, describe: null, json: false, help: false };
   for (let i = 2; i < argv.length; i++) {
@@ -127,18 +122,16 @@ async function listCmd(args) {
   if (!args.json) process.stderr.write('\n');
 
   const match = (t) => !args.search || t.toLowerCase().includes(args.search);
-  const curated = args.schema ? [] : CURATED.filter(match);
   const community = tables.filter((t) => match(t.table)).sort((a, b) => a.table.localeCompare(b.table));
 
   if (args.json) {
-    console.log(JSON.stringify({ curated, community }, null, 2));
+    console.log(JSON.stringify({ community }, null, 2));
     return;
   }
-  for (const t of curated) console.log(`  ${t}  (SXT, curated)`);
   const pad = Math.max(0, ...community.map((t) => t.table.length)) + 2;
   for (const t of community) console.log(`  ${t.table.padEnd(pad)}${(t.size ?? '').padStart(10)}  ${t.created?.slice(0, 10) ?? ''}`);
   console.log('');
-  console.log(`${curated.length + community.length} table(s). Next:  sxt tables --describe PREFIX.TABLE`);
+  console.log(`${community.length} table(s). Next:  sxt tables --describe PREFIX.TABLE`);
 }
 
 const args = parseArgs(process.argv);

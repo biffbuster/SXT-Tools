@@ -20,7 +20,7 @@ The skill never certifies a contract as audited. It surfaces evidence; the user 
 
 Static analyzers like slither catch known code-level patterns: reentrancy, overflow, arbitrary sends. They cannot tell you that a contract's bytecode hash matches a known honeypot template, or that the deployer wallet appears on a community-curated drainer list. Space and Time fills that gap — but only for data you have either **published yourself** (via the `dataset-publish` skill) or **registered for indexing** (a contract whose events SXT is now tracking).
 
-This skill does **not** rely on pre-built core-chain tables (e.g., a global `ETHEREUM.TRANSACTIONS` table). It uses only:
+This skill does **not** rely on SXT's pre-built chain-data tables, which SXT is turning off. It uses only:
 
 - Static analysis of the Solidity source or deployed bytecode (works regardless of SXT).
 - User-published reference tables (created via `sxt-data:dataset-publish`).

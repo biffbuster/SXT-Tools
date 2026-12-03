@@ -18,6 +18,7 @@ const ctx = { credentialSource: "request" as const, apiKey: "test-key-0123456789
 const u64 = (n: number) => n.toString(16).padStart(16, "0");
 const str = (s: string) => u64(s.length) + Buffer.from(s, "utf8").toString("hex");
 const BIGINT = "00000005";
+const STAKERS = "MY_AUDIT_V2_5731EC0BBEB5F7BCAA2E4BAF3179A7A4C59C2552.STAKERS";
 const VARCHAR = "00000007";
 const plan = (table: string, cols: Array<[string, string]>) =>
   "0x" + u64(1) + str(table) + u64(cols.length) + cols.map(([n, t]) => u64(0) + str(n) + t).join("");
@@ -42,7 +43,7 @@ function fakeWorld(world: World) {
       if (url.includes("/v2/discover/schema")) {
         calls.schema++;
         const owned = url.includes("sxtOwned=true");
-        return json((owned ? ["ETHEREUM"] : world.community).map((schema) => ({ schema, isPublic: null })));
+        return json((owned ? ["SXT_OWNED"] : world.community).map((schema) => ({ schema, isPublic: null })));
       }
       if (url.includes("/v2/discover/table")) {
         calls.table++;
@@ -92,12 +93,12 @@ describe("sxt.list_tables with a key", () => {
     const calls = fakeWorld({
       community,
       tables: Object.fromEntries(community.map((s) => [s, [{ table: "T", size: "1.0 KB" }]])),
-      provable: { "ETHEREUM.BLOCKS": [["BLOCK_NUMBER", BIGINT]] },
+      provable: { [STAKERS]: [["STAKER", VARCHAR]] },
     });
 
     const p1 = await listTablesHandler({ limit: 5 }, ctx);
     expect(p1.source).toBe("discovery");
-    expect(p1.tables[0]!.table).toBe("ETHEREUM.BLOCKS");
+    expect(p1.tables[0]!.table).toBe(STAKERS);
     const community1 = p1.tables.filter((t) => t.owner === "community").map((t) => t.table);
     expect(community1).toEqual(community.slice(0, 8).map((s) => `${s}.T`));
     expect(p1.nextCursor).toBe("8");
@@ -155,14 +156,14 @@ describe("sxt.list_tables with a key", () => {
   });
 
   it("falls back to the curated list when discovery is down", async () => {
-    fakeWorld({ community: [], tables: {}, provable: { "ETHEREUM.BLOCKS": [["BLOCK_NUMBER", BIGINT]] } });
+    fakeWorld({ community: [], tables: {}, provable: { [STAKERS]: [["STAKER", VARCHAR]] } });
     const inner = globalThis.fetch;
     vi.stubGlobal("fetch", async (url: string, init?: RequestInit) =>
       url.includes("/v2/discover/") ? new Response("upstream down", { status: 503 }) : inner(url, init),
     );
     const r = await listTablesHandler({ limit: 50 }, ctx);
     expect(r.source).toBe("curated");
-    expect(r.tables.map((t) => t.table)).toContain("ETHEREUM.BLOCKS");
+    expect(r.tables.map((t) => t.table)).toContain(STAKERS);
     expect(r.notes.join(" ")).toContain("unavailable");
   });
 
@@ -181,6 +182,13 @@ describe("sxt.list_tables with a key", () => {
     const all = await listTablesHandler({ limit: 50, cursor: "0" }, ctx);
     expect(all.tables.map((t) => t.table)).toEqual(["GOOD_ABC.T"]);
     expect(all.notes.join(" ")).toContain("BAD_ABC");
+  });
+
+  it("does not list a curated table twice", async () => {
+    const schema = STAKERS.split(".")[0]!;
+    fakeWorld({ community: [schema], tables: { [schema]: [{ table: "STAKERS", size: "80 KB" }] }, provable: {} });
+    const r = await listTablesHandler({ limit: 50 }, ctx);
+    expect(r.tables.filter((t) => t.table === STAKERS)).toHaveLength(1);
   });
 
   it("lists one schema when asked", async () => {
@@ -206,19 +214,7 @@ describe("sxt.describe_table with a key", () => {
     expect(r.exampleSql).toBe("SELECT VARIETY FROM IRIS_DATASET_DESC.IRIS LIMIT 10");
   });
 
-  it("warns on an unstable table and says the refusal spends nothing", async () => {
-    fakeWorld({ community: [], tables: {}, provable: { "ETHEREUM.TRANSACTIONS": [["BLOCK_NUMBER", BIGINT]] } });
-    const r = await describeTableHandler({ table: "ETHEREUM.TRANSACTIONS" }, ctx);
-    expect(r.warning).toContain("fail at the SXT prover");
-    expect(r.warning).toContain("refuses this table before submission, so no credit is spent");
-  });
 
-  it("warns that an unverified SXT table may fail and still use a credit", async () => {
-    fakeWorld({ community: [], tables: {}, provable: { "ETHEREUM.TOKEN_ERC20_TRANSFERS": [["BLOCK_NUMBER", BIGINT]] } });
-    const r = await describeTableHandler({ table: "ETHEREUM.TOKEN_ERC20_TRANSFERS" }, ctx);
-    expect(r.warning).toContain("has not been verified end to end");
-    expect(r.warning).not.toContain("refuses");
-  });
 });
 
 describe("sxt.run_proven_query guards (nothing submitted)", () => {
@@ -264,21 +260,7 @@ describe("sxt.run_proven_query guards (nothing submitted)", () => {
     expect(calls.submit).toBe(0);
   });
 
-  it("refuses ETHEREUM.TRANSACTIONS while it breaks the prover", async () => {
-    const calls = fakeWorld(world);
-    const err = await run("ETHEREUM.TRANSACTIONS", "SELECT GAS FROM ETHEREUM.TRANSACTIONS WHERE BLOCK_NUMBER = 1");
-    expect(sanitizeError(err).code).toBe("SQL_REJECTED");
-    expect(calls.submit).toBe(0);
-  });
 
-  it("refuses the other SXT tables that fail at execution", async () => {
-    const calls = fakeWorld(world);
-    const err = await run("ETHEREUM.CONTRACTS", "SELECT CONTRACT_ADDRESS FROM ETHEREUM.CONTRACTS WHERE BLOCK_NUMBER = 22432845");
-    const s = sanitizeError(err);
-    expect(s.code).toBe("SQL_REJECTED");
-    expect(s.message).toContain("even with a narrow WHERE filter");
-    expect(calls.submit).toBe(0);
-  });
 
   it("proves a grouped aggregate and decodes the rows", async () => {
     const calls = fakeWorld(world);
@@ -303,7 +285,7 @@ describe("sxt.run_proven_query guards (nothing submitted)", () => {
 
 describe("withExactIntegers", () => {
   it("keeps 64-bit verifier output exact, then restores JSON.parse", () => {
-    // Shape of ETHEREUM.NATIVE_WALLETS BALANCE (DECIMAL(75,0)) from a live proof.
+    // Shape of a DECIMAL(75,0) column from a live proof.
     const wasmJson = '[["BALANCE",{"Decimal75":[75,0,[[0,0,763,15653940354382969921]]]}]]';
     const original = JSON.parse;
     const result = withExactIntegers(() => JSON.parse(wasmJson));

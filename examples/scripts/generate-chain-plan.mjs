@@ -3,29 +3,29 @@
  * generate-chain-plan.mjs
  *
  * Build an EVM proof plan for a SELECT against any provable table on the SXT
- * catalog: SXT-indexed chain tables (ETHEREUM.BLOCKS) or tables other users
- * published (find them with `sxt tables`). The trust-minimizing counterpart
- * to save-proof-plans.mjs, which works on the table you published yourself.
+ * catalog: yours or one another user published (find them with `sxt tables`).
+ * The parameterized counterpart to save-proof-plans.mjs, which bakes one
+ * literal lookup into the plan for the table you just published.
  *
  * Key differences vs save-proof-plans.mjs:
  *   1. No CSV / schema file required — the table's commitments live on
  *      SXT chain catalog directly, addressed by literal ref like
- *      "ETHEREUM.BLOCKS" or "PREFIX_<WALLET HEX>.TABLE".
+ *      "PREFIX_<WALLET HEX>.TABLE".
  *   2. Supports parameterised plans (`$1`, `$2`, …) so a single deployed
- *      contract can prove arbitrary wallet/block combos at call time,
- *      not just one baked-in value.
+ *      contract can prove any lookup value at call time, not just one
+ *      baked-in value.
  *   3. Reads the table's columns live (lib/plan-columns.mjs: SELECT * on
  *      commitments_v1_evmProofPlan). A table with no commitments returns
  *      chain error 254018 and is refused before anything else runs.
  *
  * Usage:
  *   node generate-chain-plan.mjs \
- *     --table ETHEREUM.BLOCKS \
- *     --predicate "BLOCK_NUMBER = \$1" \
- *     --param-types BIGINT \
- *     --projection "BLOCK_NUMBER, TRANSACTION_COUNT" \
- *     --name block-finality \
- *     [--out ./examples/data/proof-plans/block-finality.json]
+ *     --table PREFIX_<WALLET HEX>.STAKERS \
+ *     --predicate "STAKER = \$1" \
+ *     --param-types VARCHAR \
+ *     --projection "STAKER" \
+ *     --name membership \
+ *     [--out ./examples/data/proof-plans/membership.json]
  *
  * Sensible defaults (so a tutorial can run end-to-end with one flag):
  *   --projection defaults to "COUNT(*)" (single BIGINT result). The off-chain
@@ -47,31 +47,6 @@ import { fileURLToPath } from 'node:url';
 const HERE = dirname(fileURLToPath(import.meta.url));
 const RPC = process.env.SXT_RPC_HTTP ?? 'https://rpc.mainnet.sxt.network';
 
-// ─── Table metadata ───────────────────────────────────────────────────
-// Columns come from the live catalog (lib/plan-columns.mjs), so any provable
-// table works. These only add a description for well-known tables.
-const TABLE_DESCRIPTIONS = {
-  'ETHEREUM.BLOCKS': 'Ethereum mainnet block index (zk-verified).',
-  'ETHEREUM.NATIVE_WALLETS': 'Ethereum wallet ETH balances by block (zk-verified).',
-  'ETHEREUM.ERC173_OWNERSHIP_TRANSFERRED': 'ERC-173 ownership transfer events (zk-verified).',
-};
-
-// Tables that plan but whose proofs currently fail at the SXT prover. A
-// contract built on one would lock 100 SXT per query() until the 1-hour
-// timeout, so the plan is refused unless --force is passed.
-// Same list as the MCP's UNSTABLE_TABLES (packages/mcp/sxt-mcp/src/tools/catalog.ts).
-const UNSTABLE_TABLES = {
-  'ETHEREUM.TRANSACTIONS':
-    'proofs against it fail at the SXT prover ("Query execution failed", 2026-11-10 and 2026-11-16)',
-  ...Object.fromEntries(
-    ['CONTRACTS', 'TOKEN_ERC20_CONTRACTS', 'NFT_ERC721_CONTRACTS', 'NFT_ERC1155_CONTRACTS', 'NFT_ERC721_APPROVAL',
-      'NFT_ERC721_APPROVAL_FOR_ALL', 'NFT_ERC721_OWNERS', 'NFT_ERC1155_OWNERS', 'NFT_ERC721_TRANSFER', 'NFT_ERC1155_TRANSFER'].map((t) => [
-      `ETHEREUM.${t}`,
-      'proofs against it fail at the SXT prover ("Query execution failed"), even with a narrow WHERE filter (2026-11-19)',
-    ]),
-  ),
-};
-
 // The renderer (render-onchain-query.mjs) names the byte type BINARY; the
 // chain catalog reports VARBINARY. Same type.
 const RENDERER_TYPE = (t) => (t === 'VARBINARY' ? 'BINARY' : t);
@@ -86,7 +61,6 @@ function parseArgs(argv) {
     paramTypes: [],
     name: null,
     out: null,
-    force: false,
     help: false,
   };
   for (let i = 2; i < argv.length; i++) {
@@ -97,7 +71,6 @@ function parseArgs(argv) {
     else if (a === '--param-types') args.paramTypes = argv[++i].split(',').map((s) => RENDERER_TYPE(s.trim().toUpperCase()));
     else if (a === '--name') args.name = argv[++i];
     else if (a === '--out') args.out = argv[++i];
-    else if (a === '--force') args.force = true;
     else if (a === '-h' || a === '--help') args.help = true;
   }
   return args;
@@ -107,15 +80,11 @@ function printUsage() {
   console.error('Usage:');
   console.error('  node generate-chain-plan.mjs --table <REF> [--predicate "<SQL>"] [--projection "<EXPR>"] [--param-types T1,T2] [--name NAME] [--out PATH]');
   console.error('');
-  console.error('Any provable table works: SXT chain tables or tables other users published.');
+  console.error('Any provable table works: yours or one another user published.');
   console.error('Find one with  sxt tables  and check its columns with  sxt tables --describe <REF>');
   console.error('');
-  console.error('Examples:');
-  console.error('  # L1 block finality proof');
-  console.error('  --table ETHEREUM.BLOCKS --predicate "BLOCK_NUMBER = \\$1" --param-types BIGINT \\');
-  console.error('    --projection "BLOCK_NUMBER, TRANSACTION_COUNT" --name block-finality');
-  console.error('');
-  console.error('  # Membership in a community table');
+  console.error('Example:');
+  console.error('  # Membership in a published table');
   console.error('  --table PREFIX_<WALLET HEX>.TABLE --predicate "NAME = \\$1" --param-types VARCHAR \\');
   console.error('    --projection "NAME" --name membership');
   console.error('');
@@ -154,17 +123,10 @@ async function main() {
   }
 
   const tableRef = args.table.toUpperCase();
-  if (UNSTABLE_TABLES[tableRef] && !args.force) {
-    console.error(`✗ ${tableRef}: ${UNSTABLE_TABLES[tableRef]}.`);
-    console.error('  A contract built on it would lock 100 SXT per query() until the 1-hour timeout.');
-    console.error('  Pass --force to generate the plan anyway.');
-    process.exit(1);
-  }
   const live = await describeTable(tableRef);
   if (!live.provable) {
     if (live.error.code === NOT_COMMITTED) {
       console.error(`✗ Table "${tableRef}" is not provable: it is not in the catalog or has no HyperKZG commitments.`);
-      console.error('  Many ETHEREUM.* / BASE.* tables in SXT Studio are indexed for analytics SQL only.');
       console.error('  List provable candidates with  sxt tables  (check one with  sxt tables --describe <REF>).');
     } else {
       console.error(`✗ Chain RPC returned error ${live.error.code}: ${live.error.message}`);
@@ -174,7 +136,7 @@ async function main() {
 
   const tableDef = {
     columns: Object.fromEntries(live.columns.map((c) => [c.name, RENDERER_TYPE(c.type)])),
-    description: TABLE_DESCRIPTIONS[tableRef] ?? `Provable table ${tableRef} (columns read live).`,
+    description: `Provable table ${tableRef} (columns read live).`,
   };
 
   // Validate referenced columns exist in the known schema.

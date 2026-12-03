@@ -14,7 +14,6 @@ const SKILL_LINKS: Array<{ title: string; href: string; tag: string }> = [
   { title: "index-contract", href: "/docs#skill-index-contract", tag: "Publish" },
   { title: "proof-of-sql-foundations", href: "/docs#skill-proof-of-sql-foundations", tag: "Foundations" },
   { title: "run-proven-query", href: "/docs#skill-run-proven-query", tag: "Query" },
-  { title: "chain-data-query", href: "/docs#skill-chain-data-query", tag: "Query" },
   { title: "pre-deploy-audit", href: "/docs#skill-pre-deploy-audit", tag: "Audit" },
   { title: "deploy-contract", href: "/docs#skill-deploy-contract", tag: "Deploy" },
 ];
